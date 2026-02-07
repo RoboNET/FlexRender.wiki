@@ -11,6 +11,7 @@ A modular .NET library for rendering images from YAML templates with a full CSS 
 
 - **YAML-first** -- define complex image layouts in readable YAML, no design tools needed
 - **Full CSS Flexbox** -- direction, wrapping, justify, align, grow/shrink/basis, min/max constraints, auto margins, positioning
+- **RTL Support** -- right-to-left layout with `text-direction: rtl`, logical alignment (`start`/`end`), HarfBuzz text shaping for Arabic/Hebrew
 - **Template engine** -- variables (`{{name}}`), loops (`type: each`), conditionals (`type: if` with 13 operators)
 - **Rich content types** -- text, images, QR codes, barcodes, separators
 - **Multiple output formats** -- PNG, JPEG, BMP (6 color modes), Raw pixels, with per-call format options
@@ -23,6 +24,7 @@ A modular .NET library for rendering images from YAML templates with a full CSS 
 | Feature | Description |
 |---------|-------------|
 | Flexbox layout | Row/column, wrapping, gap, justify, align, grow/shrink/basis |
+| RTL layout | Right-to-left with `text-direction: rtl`, logical `start`/`end` alignment, HarfBuzz shaping |
 | Template expressions | `{{variable}}`, dot notation, array indexing |
 | Control flow | `type: each` loops with @index/@first/@last, `type: if` with 13 operators |
 | QR codes | Configurable error correction, colors |
@@ -97,9 +99,9 @@ byte[] png = await render.RenderFile("template.yaml", data);
 
 This project includes optimized documentation for AI coding assistants:
 
-- [`llms.txt`](../../llms.txt) -- concise project overview (~200 lines)
-- [`llms-full.txt`](../../llms-full.txt) -- comprehensive reference (~600 lines)
-- [`AGENTS.md`](../../AGENTS.md) -- build commands, coding conventions, contributor guidelines
+- [`llms.txt`](https://github.com/RoboNET/FlexRender/blob/main/llms.txt) -- concise project overview (~200 lines)
+- [`llms-full.txt`](https://github.com/RoboNET/FlexRender/blob/main/llms-full.txt) -- comprehensive reference (~600 lines)
+- [`AGENTS.md`](https://github.com/RoboNET/FlexRender/blob/main/AGENTS.md) -- build commands, coding conventions, contributor guidelines
 
 ## Package Structure
 
@@ -119,4 +121,4 @@ FlexRender.Yaml  FlexRender.Http  FlexRender.Skia
 
 ## License
 
-[MIT](../../LICENSE)
+[MIT](https://github.com/RoboNET/FlexRender/blob/main/LICENSE)
