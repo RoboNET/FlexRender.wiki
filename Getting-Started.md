@@ -17,6 +17,8 @@ dotnet add package FlexRender
 > dotnet add package SkiaSharp.NativeAssets.Linux
 > # For minimal containers without fontconfig/freetype:
 > dotnet add package SkiaSharp.NativeAssets.Linux.NoDependencies
+> # For HarfBuzz text shaping (Arabic, Hebrew):
+> dotnet add package HarfBuzzSharp.NativeAssets.Linux
 > ```
 
 ### Individual packages
@@ -30,6 +32,7 @@ Install only what you need:
 | `FlexRender.Skia` | SkiaSharp renderer | SkiaSharp |
 | `FlexRender.QrCode` | QR code support | QRCoder |
 | `FlexRender.Barcode` | Barcode support | None |
+| `FlexRender.HarfBuzz` | HarfBuzz text shaping for Arabic/Hebrew | SkiaSharp.HarfBuzz |
 | `FlexRender.Http` | HTTP/HTTPS resource loading | None |
 | `FlexRender.DependencyInjection` | Microsoft DI integration | Microsoft.Extensions.DI |
 
