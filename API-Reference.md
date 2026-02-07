@@ -118,6 +118,7 @@ Configures Skia-specific rendering options and content providers.
 |--------|-------------|---------|
 | `WithQr()` | Enable QR code support | FlexRender.QrCode |
 | `WithBarcode()` | Enable barcode support | FlexRender.Barcode |
+| `WithHarfBuzz()` | Enable HarfBuzz text shaping for Arabic/Hebrew | FlexRender.HarfBuzz |
 
 ```csharp
 builder.WithSkia(skia => skia
