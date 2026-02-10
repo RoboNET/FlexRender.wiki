@@ -1,6 +1,6 @@
 # Template Syntax
 
-FlexRender templates are YAML files that define image layouts using a tree of typed elements. This page covers the template structure, all 8 element types, common properties, and supported units.
+FlexRender templates are YAML files that define image layouts using a tree of typed elements. This page covers the template structure, all 10 element types, common properties, and supported units.
 
 For template expressions (variables, loops, conditionals), see [[Template-Expressions]].
 For flexbox layout properties, see [[Flexbox-Layout]].
@@ -13,6 +13,7 @@ For visual examples with rendered images, see [[Visual-Reference]].
 template:                     # Required: metadata
   name: "my-template"         # Template name (string)
   version: 1                  # Template version (int)
+  culture: "ru-RU"            # Culture for number/date formatting (optional)
 
 fonts:                        # Optional: font definitions
   default: "assets/fonts/Inter-Regular.ttf"
@@ -28,6 +29,14 @@ layout:                       # Required: array of elements
   - type: text
     content: "Hello!"
 ```
+
+## Template Metadata
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `name` | string | `""` | Template name for identification |
+| `version` | int | `1` | Template version number |
+| `culture` | string? | `null` | Culture for number/date formatting (e.g., `"ru-RU"`, `"en-US"`). When set, built-in filters use this culture instead of InvariantCulture. Priority: `RenderOptions.Culture` > `template.culture` > InvariantCulture |
 
 ## Canvas Settings
 
@@ -201,7 +210,7 @@ Renders an image from a file, URL, base64 data, or embedded resource.
 
 ### qr
 
-Renders a QR code. Requires the `FlexRender.QrCode` package and `.WithQr()` on the builder.
+Renders a QR code. Requires `FlexRender.QrCode.Skia.Render` (or `FlexRender.QrCode`) and `.WithQr()` on the builder for Skia, or `FlexRender.QrCode.ImageSharp.Render` for ImageSharp.
 
 ```yaml
 - type: qr
@@ -231,7 +240,7 @@ Renders a QR code. Requires the `FlexRender.QrCode` package and `.WithQr()` on t
 
 ### barcode
 
-Renders a barcode. Requires the `FlexRender.Barcode` package and `.WithBarcode()` on the builder.
+Renders a barcode. Requires `FlexRender.Barcode.Skia.Render` (or `FlexRender.Barcode`) and `.WithBarcode()` on the builder for Skia, or `FlexRender.Barcode.ImageSharp.Render` for ImageSharp.
 
 ```yaml
 - type: barcode
@@ -286,6 +295,61 @@ Horizontal separators stretch to full width and use thickness as height. Vertica
 
 ---
 
+### table
+
+Renders tabular data with configurable columns, optional headers, and support for both dynamic (data-driven) and static rows. The table element is expanded into a flex-based layout during template expansion -- no changes to the layout or rendering engines are needed.
+
+```yaml
+# Dynamic table from data array
+- type: table
+  array: items
+  as: item
+  columns:
+    - key: name
+      label: "Product"
+      grow: 1
+    - key: price
+      label: "Price"
+      width: "80"
+      align: right
+```
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `array` | string | `""` | Path to data array for dynamic rows |
+| `as` | string? | `null` | Variable name for current item |
+| `columns` | column[] | required | Column definitions |
+| `rows` | row[] | `[]` | Static rows (alternative to `array`) |
+| `headerFont` | string? | `null` | Font for header row |
+| `headerColor` | string? | `null` | Text color for header row |
+| `headerSize` | string? | `null` | Font size for header row |
+| `headerBackground` | string? | `null` | Background color for header row |
+
+**Column properties:**
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `key` | string | required | Data field name for this column |
+| `label` | string? | `null` | Header text (null = no header for this column) |
+| `width` | string? | `null` | Explicit column width (px, %, em) |
+| `grow` | float | `0` | Flex grow factor |
+| `align` | TextAlign | `left` | Text alignment: `left`, `center`, `right` |
+| `font` | string? | `null` | Font override for cells in this column |
+| `color` | string? | `null` | Text color override |
+| `size` | string? | `null` | Font size override |
+| `format` | string? | `null` | Format string for cell values |
+
+**Static row properties:**
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `values` | map | required | Column key to value mapping |
+| `font` | string? | `null` | Font override for this row |
+| `color` | string? | `null` | Text color override |
+| `size` | string? | `null` | Font size override |
+
+---
+
 ### each
 
 Iterates over an array in the data, creating child elements for each item. See [[Template-Expressions]] for details.
@@ -331,6 +395,38 @@ Conditional rendering based on data values. Supports 13 comparison operators. Se
 
 ---
 
+### svg
+
+Renders SVG vector graphics in templates. Supports external files (`src`) or inline markup (`content`).
+
+> Requires `FlexRender.SvgElement.Skia.Render` (or `FlexRender.SvgElement`) package: `.WithSkia(skia => skia.WithSvgElement())`
+
+```yaml
+# From file
+- type: svg
+  src: "assets/icons/logo.svg"
+  width: 120
+  height: 40
+
+# Inline SVG
+- type: svg
+  content: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#4CAF50"/></svg>'
+  width: 48
+  height: 48
+```
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `src` | string? | `null` | Path to SVG file. Loaded via resource loaders (file, HTTP, embedded). Mutually exclusive with `content`. |
+| `content` | string? | `null` | Inline SVG markup string. Mutually exclusive with `src`. |
+| `width` | int? | `null` | Target render width in pixels. `null` = use SVG intrinsic width or container. |
+| `height` | int? | `null` | Target render height in pixels. `null` = use SVG intrinsic height or container. |
+| `fit` | ImageFit | `contain` | How the SVG fits within its bounds: `fill`, `contain`, `cover`, `none`. |
+
+Must specify exactly one of `src` or `content` (not both, not neither).
+
+---
+
 ## Common Properties
 
 All elements inherit these properties from `TemplateElement`:
@@ -339,7 +435,9 @@ All elements inherit these properties from `TemplateElement`:
 |----------|------|---------|-------------|
 | `padding` | string | `"0"` | Inner spacing (px, %, em, CSS shorthand) |
 | `margin` | string | `"0"` | Outer spacing (px, %, em, auto, CSS shorthand) |
-| `background` | string? | `null` | Background color in hex (null = transparent) |
+| `background` | string? | `null` | Background color in hex or gradient (null = transparent) |
+| `opacity` | float | `1.0` | Element opacity from 0.0 (fully transparent) to 1.0 (fully opaque) |
+| `box-shadow` | string? | `null` | Box shadow: `"offsetX offsetY blurRadius color"` (e.g., `"4 4 8 #00000040"`) |
 | `rotate` | string | `"none"` | Element rotation (none/left/right/flip/degrees) |
 | `display` | Display | `flex` | Display mode: `flex`, `none` |
 | `grow` | float | `0` | Flex grow factor |
