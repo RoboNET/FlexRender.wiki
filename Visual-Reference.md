@@ -19,12 +19,17 @@ A comprehensive visual guide with rendered examples for all FlexRender propertie
   - [order](#order)
   - [position](#position)
   - [border](#border)
+- [Visual Effects](#visual-effects)
+  - [opacity](#opacity)
+  - [box-shadow](#box-shadow)
+  - [gradient backgrounds](#gradient-backgrounds)
 - [Element Types](#element-types)
   - [text](#text)
   - [separator](#separator)
   - [image](#image)
   - [qr](#qr)
   - [barcode](#barcode)
+  - [svg](#svg)
 - [See Also](#see-also)
 
 ---
@@ -252,6 +257,141 @@ Rounded corners using `border-radius`. Larger values create more rounding.
 
 ---
 
+## Visual Effects
+
+### opacity
+
+The `opacity` property controls the transparency of an element and all its children. Values range from 0.0 (fully transparent) to 1.0 (fully opaque, default).
+
+```yaml
+# Semi-transparent element
+- type: flex
+  opacity: 0.5
+  background: "#3498db"
+  padding: "16"
+  children:
+    - type: text
+      content: "50% transparent"
+      color: "#ffffff"
+```
+
+| Value | Effect |
+|-------|--------|
+| `1.0` | Fully opaque (default) |
+| `0.75` | 75% visible |
+| `0.5` | 50% visible |
+| `0.25` | 25% visible |
+| `0.0` | Fully transparent (invisible) |
+
+Opacity is implemented via `canvas.SaveLayer()` with an alpha paint, so it applies to the entire element subtree including children, background, and borders.
+
+### box-shadow
+
+The `box-shadow` property adds a shadow behind an element. The shadow is defined with offset, blur radius, and color.
+
+**Format:** `"offsetX offsetY blurRadius color"`
+
+```yaml
+# Simple drop shadow
+- type: flex
+  box-shadow: "4 4 8 #00000040"
+  background: "#ffffff"
+  padding: "16"
+  children:
+    - type: text
+      content: "Card with shadow"
+
+# Elevated card effect
+- type: flex
+  box-shadow: "0 8 24 #00000030"
+  background: "#ffffff"
+  padding: "20"
+  border-radius: "8"
+  children:
+    - type: text
+      content: "Elevated card"
+```
+
+| Component | Type | Description |
+|-----------|------|-------------|
+| offsetX | float | Horizontal offset in pixels (positive = right) |
+| offsetY | float | Vertical offset in pixels (positive = down) |
+| blurRadius | float | Blur radius in pixels (0 = sharp edge) |
+| color | hex | Shadow color with optional alpha (e.g., `#00000040` for 25% black) |
+
+Both `box-shadow` and `boxShadow` YAML names are accepted.
+
+### gradient backgrounds
+
+The `background` property accepts CSS-like gradient values in addition to solid hex colors.
+
+#### Linear Gradient
+
+```yaml
+# Left to right gradient
+- type: flex
+  background: "linear-gradient(to right, #ff0000, #0000ff)"
+  padding: "20"
+  children:
+    - type: text
+      content: "Left to right"
+      color: "#ffffff"
+
+# Angled gradient with color stops
+- type: flex
+  background: "linear-gradient(45deg, #ff0000, #00ff00 50%, #0000ff)"
+  padding: "20"
+  children:
+    - type: text
+      content: "Diagonal gradient"
+      color: "#ffffff"
+```
+
+**Supported direction keywords:**
+
+| Keyword | Angle | Direction |
+|---------|-------|-----------|
+| `to top` | 0deg | Bottom to top |
+| `to top right` | 45deg | Bottom-left to top-right |
+| `to right` | 90deg | Left to right |
+| `to bottom right` | 135deg | Top-left to bottom-right |
+| `to bottom` | 180deg | Top to bottom (default) |
+| `to bottom left` | 225deg | Top-right to bottom-left |
+| `to left` | 270deg | Right to left |
+| `to top left` | 315deg | Bottom-right to top-left |
+
+#### Radial Gradient
+
+```yaml
+# Radial gradient from center
+- type: flex
+  background: "radial-gradient(#ffffff, #000000)"
+  padding: "30"
+  width: "200"
+  height: "200"
+  children:
+    - type: text
+      content: "Radial"
+      color: "#888888"
+      align: center
+```
+
+#### Color Stops
+
+Color stops can include optional percentage positions:
+
+```yaml
+# Custom color stop positions
+- type: flex
+  background: "linear-gradient(to right, #ff0000, #ffff00 30%, #00ff00 70%, #0000ff)"
+  padding: "16"
+  height: "60"
+```
+
+Stops without explicit positions are evenly distributed between neighboring positioned stops.
+
+---
+
 ## Element Types
 
 ### text
@@ -450,6 +590,61 @@ Barcodes support custom foreground and background colors.
 | `showText` | boolean | Display human-readable text below barcode | `true` |
 | `foreground` | color | Barcode line color | `#000000` |
 | `background` | color | Barcode background color | `#ffffff` |
+
+### svg
+
+SVG elements render vector graphics in templates. Requires `FlexRender.SvgElement.Skia.Render` (or `FlexRender.SvgElement`) package.
+
+#### From file
+
+```yaml
+- type: svg
+  src: "assets/icons/logo.svg"
+  width: 100
+  height: 100
+  fit: contain
+```
+
+#### Inline SVG
+
+```yaml
+- type: svg
+  content: |
+    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="50" cy="50" r="40" fill="#4CAF50"/>
+      <text x="50" y="55" text-anchor="middle" fill="white" font-size="20">SVG</text>
+    </svg>
+  width: 80
+  height: 80
+```
+
+#### Fit modes
+
+Same as `image` fit: `fill` (stretch), `contain` (fit within bounds), `cover` (fill bounds, may crop), `none` (original size).
+
+#### All SVG Properties
+
+| Property | Type | Description | Default |
+|----------|------|-------------|---------|
+| `src` | string | Path to SVG file (mutually exclusive with `content`) | (optional) |
+| `content` | string | Inline SVG markup (mutually exclusive with `src`) | (optional) |
+| `width` | number | Target render width in pixels | (auto) |
+| `height` | number | Target render height in pixels | (auto) |
+| `fit` | enum | Fit mode: `fill`, `contain`, `cover`, `none` | `contain` |
+
+---
+
+## Renderer Backend Comparison
+
+FlexRender supports three rendering backends. The same template produces visually similar output across all backends, with some backend-specific features:
+
+| Backend | Strengths | Limitations |
+|---------|-----------|-------------|
+| **Skia** | Gradients, box-shadow, opacity, SVG elements, HarfBuzz shaping | Requires native SkiaSharp libraries |
+| **ImageSharp** | Zero native dependencies, cross-platform | No gradients, no box-shadow, no SVG elements, no text rotation |
+| **SVG** | Vector output, scalable, smallest file size | No raster output without Skia fallback |
+
+See the [showcase-capabilities template](../../examples/showcase-capabilities.yaml) with per-renderer data files for a live comparison.
 
 ---
 
