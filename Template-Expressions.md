@@ -1,9 +1,10 @@
 # Template Expressions
 
-FlexRender provides a template engine with variable substitution, loops, and conditionals. Expressions are processed in two layers:
+FlexRender provides a template engine with variable substitution, loops, and conditionals. Expressions are processed in three phases:
 
 1. **AST-level** (`TemplateExpander`) -- expands `type: each` and `type: if` elements into concrete elements based on data. This enables template caching.
-2. **Inline** (`TemplateProcessor`) -- resolves `{{variable}}` expressions in element property values after expansion.
+2. **Inline** (`TemplatePipeline`) -- resolves `{{variable}}` expressions in all element property values after expansion.
+3. **Materialization** -- resolved strings are parsed into their target types (float, int, bool, enum). This allows expressions to work in all property types, not just strings.
 
 ## Variable Substitution
 
@@ -25,9 +26,29 @@ Use `{{variable}}` syntax to insert data values into text and properties:
 # Combined path and index
 - type: text
   content: "{{orders[0].items[2].name}}"
+
+# Computed key access (dynamic key from variable)
+- type: text
+  content: "{{translations[lang]}}"
+
+# String literal key
+- type: text
+  content: "{{translations[\"en\"]}}"
+
+# Chained access
+- type: text
+  content: "{{sections[current].title}}"
+
+# Nested computed access
+- type: text
+  content: "{{dict[keys[0]]}}"
+
+# Expression as key
+- type: text
+  content: "Item: {{arr[base + offset]}}"
 ```
 
-Variables can be used in most string properties: `content`, `data`, `src`, `color`, and others.
+Variables can be used in **all** element properties -- including typed properties like numbers (`opacity`, `maxLines`, `size`), booleans (`wrap`, `showText`), and enums (`align`, `display`, `position`). When a typed property contains `{{`, the value is preserved as an expression during parsing, resolved at render time, and then parsed into the target type.
 
 ## Inline Expressions
 
@@ -116,6 +137,41 @@ The `!` operator inverts the truthiness of a value:
 
 The `!` operator evaluates the operand for [truthiness](#conditional-blocks) and returns the opposite boolean value.
 
+### Logical Operators
+
+The `||` and `&&` operators provide JavaScript-style short-circuit logic. They return **values**, not booleans.
+
+| Operator | Description | Returns |
+|----------|-------------|---------|
+| `\|\|` | Logical OR / truthy coalescing | First truthy operand, or last operand |
+| `&&` | Logical AND | First falsy operand, or last operand |
+
+`||` is ideal for providing fallbacks when a value may be empty, null, zero, or false — unlike `??` which only catches null:
+
+```yaml
+# || catches null AND empty string AND zero AND false
+- type: text
+  content: "{{name || 'Guest'}}"         # "" -> "Guest", null -> "Guest"
+
+# ?? catches only null
+- type: text
+  content: "{{name ?? 'Guest'}}"         # "" -> "", null -> "Guest"
+```
+
+`&&` is useful for guarding access or combining conditions:
+
+```yaml
+# Only show value if both conditions met
+- type: text
+  content: "{{#if isPremium && total > 100}}VIP discount!{{/if}}"
+
+# Chain conditions in {{#if}}
+- type: text
+  content: "{{#if role == 'admin' && active}}Admin panel{{/if}}"
+```
+
+Both operators use [truthiness](#conditional-blocks) rules. See the truthiness table for what values are truthy/falsy.
+
 ### Null Coalescing
 
 The `??` operator provides a fallback when the left side is null or missing:
@@ -132,12 +188,21 @@ The `??` operator provides a fallback when the left side is null or missing:
 
 ### Filters
 
-Filters transform values using the pipe (`|`) syntax. Filters can take an optional argument after a colon:
+Filters transform values using the pipe (`|`) syntax. Filters support a positional argument, named parameters (`key:value`), and boolean flags:
 
 ```yaml
 {{value | filterName}}
 {{value | filterName:argument}}
+{{value | filterName:positional key1:value1 key2:'string' flag}}
+{{value | filterName key1:value1 flag}}
 ```
+
+**Three modes:**
+- Positional only: `{{value | truncate:30}}`
+- Named only: `{{value | truncate length:30 suffix:'…'}}`
+- Mixed: `{{value | truncate:30 suffix:'…' fromEnd}}`
+
+Named parameters use `key:value` syntax. Boolean flags are just the key name without a value.
 
 #### Built-in Filters
 
@@ -150,7 +215,7 @@ All 8 built-in filters are enabled by default. Use `WithoutDefaultFilters()` on 
 | `upper` | -- | Convert string to uppercase | `{{name \| upper}}` -> `"JOHN"` |
 | `lower` | -- | Convert string to lowercase | `{{name \| lower}}` -> `"john"` |
 | `trim` | -- | Remove leading/trailing whitespace | `{{input \| trim}}` |
-| `truncate` | max length (default: 50) | Truncate string with "..." suffix | `{{desc \| truncate:20}}` |
+| `truncate` | `length` (positional, default: 50), `suffix` (default: "..."), `fromEnd` (flag) | Truncate string with configurable suffix and direction | `{{desc \| truncate:20}}`, `{{path \| truncate:20 fromEnd suffix:'…'}}` |
 | `format` | format string | Format number or date with .NET format string | `{{date \| format:"dd.MM.yyyy"}}` |
 | `currencySymbol` | -- | Convert ISO 4217 currency code (alphabetic or numeric) to symbol | `{{currency \| currencySymbol}}` -> `"$"`, `{{840 \| currencySymbol}}` -> `"$"` |
 
@@ -178,6 +243,18 @@ All 8 built-in filters are enabled by default. Use `WithoutDefaultFilters()` on 
 # Truncated description
 - type: text
   content: "{{product.description | truncate:50}}"
+
+# Truncated description with custom suffix
+- type: text
+  content: "{{product.description | truncate:30 suffix:'…'}}"
+
+# Keep last 20 chars of file path
+- type: text
+  content: "{{file.path | truncate:20 fromEnd}}"
+
+# Truncate with all named parameters
+- type: text
+  content: "{{text | truncate length:25 suffix:'...' fromEnd}}"
 ```
 
 ### Expression Precedence
@@ -186,12 +263,15 @@ Operators are evaluated in this order (highest to lowest):
 
 | Precedence | Operators |
 |------------|-----------|
-| 1 (highest) | Logical NOT (`!x`), Unary minus (`-x`) |
+| 0 (highest) | Index access (`[]`), Member access (`.`) |
+| 1 | Logical NOT (`!x`), Unary minus (`-x`) |
 | 2 | Multiplication, Division (`*`, `/`) |
 | 3 | Addition, Subtraction (`+`, `-`) |
 | 4 | Comparison (`==`, `!=`, `<`, `>`, `<=`, `>=`) |
-| 5 | Null coalescing (`??`) |
-| 6 (lowest) | Filter pipe (`\|`) |
+| 5 | Logical AND (`&&`) |
+| 6 | Logical OR (`\|\|`) |
+| 7 | Null coalescing (`??`) |
+| 8 (lowest) | Filter pipe (`\|`) |
 
 ### Expression Limits
 
@@ -229,9 +309,14 @@ Custom filters implement `ITemplateFilter`:
 public interface ITemplateFilter
 {
     string Name { get; }
-    TemplateValue Apply(TemplateValue input, TemplateValue? argument);
+    TemplateValue Apply(TemplateValue input, FilterArguments arguments, CultureInfo culture);
 }
 ```
+
+The `FilterArguments` class provides:
+- `Positional` -- the first (unnamed) argument, or null
+- `GetNamed(name, defaultValue)` -- get a named parameter by key
+- `HasFlag(name)` -- check if a boolean flag is present
 
 ---
 
@@ -285,6 +370,13 @@ Conditions support full expressions including comparison operators, logical NOT,
 # Logical NOT in conditions
 - type: text
   content: "{{#if !disabled}}Feature enabled{{/if}}"
+
+# Logical operators in conditions
+- type: text
+  content: "{{#if role == 'admin' || role == 'moderator'}}Staff{{else}}User{{/if}}"
+
+- type: text
+  content: "{{#if active && verified}}Full access{{/if}}"
 ```
 
 ### Loop Blocks
@@ -293,19 +385,34 @@ Conditions support full expressions including comparison operators, logical NOT,
 {{#each arrayPath}}...{{/each}}
 ```
 
-Iterates over an array. Inside the loop body, the current item's properties are accessible directly. Loop variables:
+Iterates over an array or object. Inside the loop body, the current item's properties are accessible directly. Loop variables:
 
 | Variable | Type | Description |
 |----------|------|-------------|
 | `@index` | number | 0-based iteration index |
 | `@first` | bool | `true` for the first item |
 | `@last` | bool | `true` for the last item |
+| `@key` | string | Key name when iterating over an object (null for arrays) |
 
 ```yaml
 - type: text
   content: "{{#each items}}{{name}}{{#if @last}}.{{else}}, {{/if}}{{/each}}"
 
 # Output with items=[{name:"A"},{name:"B"},{name:"C"}]: "A, B, C."
+```
+
+```yaml
+# Iterate over object key-value pairs
+- type: text
+  content: "{{#each specs}}{{@key}}: {{.}}, {{/each}}"
+
+# Output with specs={"Color":"Red","Size":"XL"}: "Color: Red, Size: XL, "
+
+# Access nested properties during object iteration
+- type: text
+  content: "{{#each people}}{{@key}} is {{age}}, {{/each}}"
+
+# Output with people={"alice":{"age":30},"bob":{"age":25}}: "alice is 30, bob is 25, "
 ```
 
 ### Nesting
@@ -372,7 +479,7 @@ var data = new ObjectValue
 
 ## Loops (type: each)
 
-The `each` element iterates over an array in the data, creating child elements for each item.
+The `each` element iterates over an array or object in the data, creating child elements for each item.
 
 ```yaml
 - type: each
@@ -387,7 +494,7 @@ The `each` element iterates over an array in the data, creating child elements f
 
 | Property | Type | Required | Description |
 |----------|------|----------|-------------|
-| `array` | string | Yes | Path to array in data (e.g., `"items"`, `"order.lines"`) |
+| `array` | string | Yes | Path to array or object in data (e.g., `"items"`, `"order.lines"`) |
 | `as` | string | No | Variable name for each item (default: items are accessible at root) |
 | `children` | element[] | Yes | Template elements to render per item |
 
@@ -400,6 +507,7 @@ Inside `each` children, these special variables are available:
 | `{{@index}}` | int | Zero-based index of current item |
 | `{{@first}}` | bool | `true` for the first item |
 | `{{@last}}` | bool | `true` for the last item |
+| `{{@key}}` | string | Key name when iterating over an object (`null` for arrays) |
 
 ### Loop Examples
 
@@ -461,6 +569,51 @@ Inside `each` children, these special variables are available:
           content: "{{line.product}}"
         - type: text
           content: "{{line.qty}} x {{line.unitPrice}}"
+```
+
+**Dictionary iteration (object key-value pairs):**
+
+```yaml
+# Data: {"specs": {"Color": "Red", "Size": "XL", "Material": "Cotton"}}
+
+- type: each
+  array: specs
+  as: val
+  children:
+    - type: flex
+      direction: row
+      children:
+        - type: text
+          content: "{{@key}}:"
+        - type: text
+          content: "{{val}}"
+```
+
+**Cross-dictionary lookup with @key:**
+
+```yaml
+# Data: {"labels": {"name": "Name", "price": "Price"}, "values": {"name": "Widget", "price": "$9.99"}}
+
+- type: each
+  array: labels
+  as: label
+  children:
+    - type: text
+      content: "{{label}}: {{values[@key]}}"
+```
+
+**Nested object values:**
+
+```yaml
+# Data: {"sections": {"header": {"title": "Hello", "color": "#000"}}}
+
+- type: each
+  array: sections
+  as: section
+  children:
+    - type: text
+      content: "{{@key}}: {{section.title}}"
+      color: "{{section.color}}"
 ```
 
 ---
@@ -718,17 +871,68 @@ The `condition` field supports inline expressions with filters. This enables cas
 
 ---
 
+## Expressions in Typed Properties
+
+All element properties accept `{{expressions}}`, including typed properties like floats, integers, booleans, and enums. This enables fully data-driven templates where any aspect of the layout can be controlled by data.
+
+```yaml
+# Expressions in numeric properties
+- type: text
+  content: "Dynamic opacity"
+  opacity: "{{theme.textOpacity}}"
+  maxLines: "{{layout.maxLines}}"
+
+# Expressions in boolean properties
+- type: barcode
+  data: "{{product.sku}}"
+  showText: "{{settings.showBarcodeText}}"
+
+# Expressions in enum properties
+- type: text
+  content: "Dynamic alignment"
+  align: "{{theme.alignment}}"
+
+# Expressions in size properties
+- type: qr
+  data: "{{payment.url}}"
+  size: "{{layout.qrSize}}"
+```
+
+How typed expressions work:
+
+1. When a typed property contains `{{`, the parser preserves the raw string as an `ExprValue<T>` expression instead of parsing it immediately
+2. After template expansion, the expression is resolved to a concrete string using the data context
+3. The resolved string is then parsed into the target type (e.g., `"0.5"` becomes `float 0.5`, `"true"` becomes `bool true`, `"center"` becomes `TextAlign.Center`)
+4. If parsing fails, the default value for that type is used (e.g., `1.0` for opacity, `null` for nullable properties)
+
+This works with all expression features -- arithmetic, filters, conditionals, and null coalescing:
+
+```yaml
+# Computed opacity with fallback
+- type: text
+  content: "Styled text"
+  opacity: "{{theme.opacity ?? 1}}"
+
+# Conditional boolean via expression
+- type: barcode
+  data: "{{sku}}"
+  showText: "{{#if printMode}}true{{else}}false{{/if}}"
+```
+
+---
+
 ## Processing Order
 
 Understanding the processing order helps with debugging:
 
-1. **Parse** -- YAML is parsed into an AST (Template with CanvasSettings + TemplateElement tree)
+1. **Parse** -- YAML is parsed into an AST. Typed properties containing `{{` are preserved as expressions
 2. **Expand** -- `type: each` and `type: if` elements are expanded based on data
-3. **Process** -- `{{variable}}` expressions are resolved in element properties
-4. **Layout** -- the flexbox engine computes positions and sizes
-5. **Render** -- elements are drawn to the output image
+3. **Resolve** -- `{{variable}}` expressions are resolved to concrete strings in all properties
+4. **Materialize** -- resolved strings are parsed into typed values (float, int, bool, enum)
+5. **Layout** -- the flexbox engine computes positions and sizes
+6. **Render** -- elements are drawn to the output image
 
-Template caching works because steps 1 (parse) and 2-5 (expand/process/layout/render) are separate. Parse once, then render many times with different data.
+Template caching works because step 1 (parse) is separate from steps 2-6 (expand/resolve/materialize/layout/render). Parse once, then process with different data for each render.
 
 ## See Also
 
