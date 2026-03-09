@@ -48,6 +48,7 @@ Install only what you need:
 | `FlexRender.SvgElement` | SvgElement meta-package (all renderers) | Svg.Skia |
 | `FlexRender.Content.Markdown` | Markdown content parsing for `type: content` | Markdig |
 | `FlexRender.Content.Html` | HTML content parsing for `type: content` | HtmlAgilityPack |
+| `FlexRender.Content.Ndc` | NDC (ATM receipt) content parsing for `type: content` | (none) |
 | `FlexRender.HarfBuzz` | HarfBuzz text shaping for Arabic/Hebrew | SkiaSharp.HarfBuzz |
 | `FlexRender.Http` | HTTP/HTTPS resource loading | None |
 | `FlexRender.DependencyInjection` | Microsoft DI integration | Microsoft.Extensions.DI |
@@ -196,6 +197,7 @@ Native rendering via SkiaSharp. Best quality, widest feature set.
 var render = new FlexRenderBuilder()
     .WithMarkdown()      // Markdown content parsing
     .WithHtml()          // HTML content parsing
+    .WithNdc()           // NDC ATM receipt parsing
     .WithSkia(skia => skia
         .WithQr()        // QR code support
         .WithBarcode()   // Barcode support
@@ -205,7 +207,7 @@ var render = new FlexRenderBuilder()
 
 - **Formats:** PNG, JPEG, BMP, Raw
 - **Requires:** `SkiaSharp.NativeAssets.Linux` on Linux/Docker
-- **Optional:** `.WithHarfBuzz()` for Arabic/Hebrew text shaping, `.WithMarkdown()` / `.WithHtml()` for content parsing
+- **Optional:** `.WithHarfBuzz()` for Arabic/Hebrew text shaping, `.WithMarkdown()` / `.WithHtml()` / `.WithNdc()` for content parsing
 - **Best for:** Desktop apps, servers with native library support
 
 ### ImageSharp Backend
@@ -343,6 +345,25 @@ var render = new FlexRenderBuilder()
     .WithSkia()
     .Build();
 ```
+
+## Claude Code Integration
+
+Install the FlexRender plugin to get AI-assisted template authoring, live preview, and CLI management:
+
+```bash
+# Add the marketplace (one-time)
+claude plugins add-marketplace https://github.com/RoboNET/FlexRender-Marketplace
+
+# Install the plugin
+claude plugins install flexrender@FlexRender-Marketplace
+```
+
+The plugin provides three skills:
+- **`template`** -- create, edit, debug YAML templates with live watch preview
+- **`template-csharp`** -- C# AST integration, NuGet package selection, builder API
+- **`content-formats`** -- Markdown, HTML, and NDC content parser reference
+
+The CLI (`flexrender`) is automatically installed on first session start.
 
 ## Next Steps
 
